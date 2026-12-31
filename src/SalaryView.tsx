@@ -4,8 +4,8 @@ import {
   Moon, Pencil, PiggyBank, Plus, ReceiptText, RotateCcw, Sun, Trash2, UserRound, X,
 } from 'lucide-react'
 import {
-  currentRound, monthlyTotals, parseAmount, recordPayment, removeRecipient, salaryForMonth,
-  salaryMonth, startSalary, type Recipient, type Salary,
+  currentRound, parseAmount, recordPayment, removeRecipient, salaryForMonth,
+  salaryMonth, saveRecipient, startSalary, type Recipient, type Salary,
 } from './lib/salary'
 import { loadSalary, SalaryConflict, saveSalary, type SalaryRecord } from './lib/salaryStore'
 import './SalaryView.css'
@@ -115,8 +115,7 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
 
   const salary = salaryForMonth(record.state, month)
   const { recipients, round } = salary
-  const { paid, next } = currentRound(salary)
-  const { rows, total } = monthlyTotals(salary)
+  const { paid, next, remaining, eligibleCount, rows, total } = currentRound(salary)
 
   return (
     <div className="salary-page">
@@ -140,14 +139,20 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
         <div className="salary-heading">
           <h2 id="intervals-heading">Payment intervals</h2>
           <span className="salary-round">Round {round}</span>
-          {recipients.length > 0 && <span className="salary-progress">{paid.size} of {recipients.length} paid</span>}
+          {recipients.length > 0 && (
+            <span className="salary-progress">
+              {eligibleCount ? `${paid.size} of ${eligibleCount} paid` : 'All recipients full'}
+            </span>
+          )}
         </div>
         <ol className="salary-queue" ref={queue}>
           {recipients.map((recipient, index) => {
-            const { id, name, usualAmount } = recipient
+            const { id, name, usualAmount, monthlyMax } = recipient
             const active = next?.id === id
             const amount = paid.get(id)
-            const status = active ? 'next' : amount ? 'paid' : 'waiting'
+            const available = remaining.get(id)
+            const full = available === 0
+            const status = full ? 'full' : active ? 'next' : amount ? 'paid' : 'waiting'
             const CardBody = active ? 'button' : 'div'
             return (
               <li key={id} className={`salary-card is-${status}`} aria-current={active ? 'step' : undefined}>
@@ -157,10 +162,15 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
                   aria-label={active ? `Record payment for ${name}, next to pay` : undefined}
                   onClick={active ? () => openAction({ type: 'pay', recipient }) : undefined}
                 >
-                  <span className="salary-step">{amount ? <Check size={18} /> : index + 1}</span>
+                  <span className="salary-step">{full || amount ? <Check size={18} /> : index + 1}</span>
                   <span className="salary-recipient">{name}</span>
                   <span className="salary-amount">{usualAmount ? money(usualAmount) : 'Variable'}</span>
-                  {active ? (
+                  {monthlyMax != null && available != null && (
+                    <span className="salary-limit">{money(available)} left of {money(monthlyMax)}</span>
+                  )}
+                  {full ? (
+                    <span className="salary-status">FULL</span>
+                  ) : active ? (
                     <span className="salary-pay" key={round}>
                       <span className="salary-light" /> Next to pay <ArrowRight size={16} />
                     </span>
@@ -224,6 +234,7 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
           key={action.type}
           action={action}
           salary={salary}
+          available={next && remaining.get(next.id)}
           onClose={() => setAction(null)}
           onDelete={(recipient) => setAction({ type: 'delete', recipient })}
           onSave={save}
@@ -234,9 +245,10 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
   )
 }
 
-function SalaryDialog({ action, salary, onClose, onDelete, onSave }: {
+function SalaryDialog({ action, salary, available, onClose, onDelete, onSave }: {
   action: Action
   salary: Salary
+  available?: number
   onClose: () => void
   onDelete: (recipient: Recipient) => void
   onSave: (state: Salary, message?: string) => Promise<void>
@@ -272,6 +284,12 @@ function SalaryDialog({ action, salary, onClose, onDelete, onSave }: {
       setError('Enter a positive amount with up to two decimal places.')
       return
     }
+    const maxInput = String(data.get('monthlyMax') ?? '').trim()
+    const monthlyMax = parseAmount(maxInput)
+    if (maxInput && !monthlyMax) {
+      setError('Enter a positive monthly maximum or leave it blank for no limit.')
+      return
+    }
 
     setSaving(true)
     setError('')
@@ -279,7 +297,8 @@ function SalaryDialog({ action, salary, onClose, onDelete, onSave }: {
       if (action.type === 'pay' && amount) {
         const updated = recordPayment(salary, action.recipient.id, amount)
         const { next } = currentRound(updated)
-        await onSave(updated, `${money(amount)} paid to ${action.recipient.name}. ${next?.name} is next.`)
+        const message = next ? `${next.name} is next.` : 'All recipients are full.'
+        await onSave(updated, `${money(amount)} paid to ${action.recipient.name}. ${message}`)
       } else if (action.type === 'reset') {
         await onSave(startSalary(salary.month, salary.recipients))
       } else if (action.type === 'delete') {
@@ -290,10 +309,9 @@ function SalaryDialog({ action, salary, onClose, onDelete, onSave }: {
           setError('Enter a recipient name.')
           return
         }
-        const recipients = recipient
-          ? salary.recipients.map((item) => item.id === recipient.id ? { ...item, name, usualAmount: amount } : item)
-          : [...salary.recipients, { id: crypto.randomUUID(), name, usualAmount: amount }]
-        await onSave({ ...salary, recipients })
+        await onSave(saveRecipient(salary, {
+          id: recipient?.id ?? crypto.randomUUID(), name, usualAmount: amount, monthlyMax,
+        }))
       }
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Couldn’t save changes. Please try again.')
@@ -341,11 +359,29 @@ function SalaryDialog({ action, salary, onClose, onDelete, onSave }: {
         {action.type === 'pay' && recipient?.usualAmount && (
           <p className="salary-hint">Usual amount {money(recipient.usualAmount)}</p>
         )}
+        {action.type === 'pay' && available != null && (
+          <p className="salary-hint"><strong>{money(available)}</strong> remaining this month</p>
+        )}
+        {isForm && (
+          <label>
+            Monthly maximum (optional)
+            <span className="salary-input">
+              <span aria-hidden="true">₱</span>
+              <input
+                name="monthlyMax"
+                inputMode="decimal"
+                autoComplete="off"
+                defaultValue={recipient?.monthlyMax ? recipient.monthlyMax / 100 : ''}
+                placeholder="No limit"
+              />
+            </span>
+          </label>
+        )}
         {action.type === 'delete' && (
           <p>This removes {recipient?.name} from the rotation. Payments already made will stay in this month’s totals.</p>
         )}
         {action.type === 'reset' && (
-          <p>This clears all payments for {monthLabel(salary.month)} and restarts round 1. Names and usual amounts will stay.</p>
+          <p>This clears all payments for {monthLabel(salary.month)} and restarts round 1. Names, usual amounts and monthly limits will stay.</p>
         )}
         {error && <p className="danger" role="alert">{error}</p>}
         <div className="salary-actions">

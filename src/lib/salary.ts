@@ -3,6 +3,7 @@ export type Recipient = {
   id: string
   name: string
   usualAmount: number | null
+  monthlyMax?: number | null
 }
 
 type Payment = {
@@ -24,8 +25,8 @@ export function salaryMonth(date = new Date()) {
 }
 
 export function startSalary(month: string, recipients: Recipient[] = [
-  { id: 'owner-1', name: 'Owner 1', usualAmount: 500000 },
-  { id: 'owner-2', name: 'Owner 2', usualAmount: 200000 },
+  { id: 'owner-1', name: 'Owner 1', usualAmount: 500000, monthlyMax: 2_500_000 },
+  { id: 'owner-2', name: 'Owner 2', usualAmount: 200000, monthlyMax: 1_200_000 },
   { id: 'pot', name: 'Pot', usualAmount: 500000 },
   { id: 'expenses', name: 'Expenses', usualAmount: null },
 ]): Salary {
@@ -45,26 +46,51 @@ export function parseAmount(input: string) {
 }
 
 export function currentRound(salary: Salary) {
+  const { rows, total } = monthlyTotals(salary)
+  const remaining = new Map<string, number>()
+  const eligible = new Set<string>()
+  for (const row of rows) {
+    if (row.removed) continue
+    if (row.monthlyMax != null) {
+      remaining.set(row.id, Math.max(0, row.monthlyMax - row.amount))
+    }
+    if (remaining.get(row.id) !== 0) eligible.add(row.id)
+  }
   const paid = new Map<string, number>()
   for (const payment of salary.payments) {
-    if (payment.round === salary.round) paid.set(payment.recipientId, payment.amount)
+    if (payment.round === salary.round && eligible.has(payment.recipientId)) {
+      paid.set(payment.recipientId, payment.amount)
+    }
   }
-  for (const id of paid.keys()) {
-    if (!salary.recipients.some((recipient) => recipient.id === id)) paid.delete(id)
-  }
-  const next = salary.recipients.find(({ id }) => !paid.has(id))
-  return { paid, next }
+  const next = salary.recipients.find(({ id }) => eligible.has(id) && !paid.has(id))
+  return { paid, next, remaining, eligibleCount: eligible.size, rows, total }
 }
 
 function advanceIfComplete(salary: Salary) {
-  if (!salary.recipients.length || currentRound(salary).next) return salary
+  const { eligibleCount, next } = currentRound(salary)
+  if (!eligibleCount || next) return salary
   return { ...salary, round: salary.round + 1 }
 }
 
+export function saveRecipient(salary: Salary, recipient: Recipient) {
+  if (recipient.monthlyMax != null && (!Number.isSafeInteger(recipient.monthlyMax) || recipient.monthlyMax <= 0)) {
+    throw new Error('Enter a positive monthly maximum or leave it blank.')
+  }
+  const recipients = salary.recipients.some(({ id }) => id === recipient.id)
+    ? salary.recipients.map((item) => item.id === recipient.id ? recipient : item)
+    : [...salary.recipients, recipient]
+  // Lowering a limit can finish a round even without recording another payment.
+  return advanceIfComplete({ ...salary, recipients })
+}
+
 export function recordPayment(salary: Salary, recipientId: string, amount: number) {
-  const { next } = currentRound(salary)
+  const { next, remaining } = currentRound(salary)
   if (!next || next.id !== recipientId) throw new Error('Select the next recipient to pay.')
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Enter a positive amount.')
+  const available = remaining.get(recipientId)
+  if (available != null && amount > available) {
+    throw new Error('This payment would exceed the monthly maximum.')
+  }
   return advanceIfComplete({
     ...salary,
     payments: [...salary.payments, { recipientId, name: next.name, amount, round: salary.round }],
@@ -84,13 +110,13 @@ export function removeRecipient(salary: Salary, id: string) {
 }
 
 export function monthlyTotals(salary: Salary) {
-  const rows = new Map(salary.recipients.map(({ id, name }) => [
-    id, { id, name, amount: 0, count: 0, removed: false },
+  const rows = new Map(salary.recipients.map(({ id, name, monthlyMax }) => [
+    id, { id, name, monthlyMax, amount: 0, count: 0, removed: false },
   ]))
   let total = 0
   for (const { recipientId, name, amount } of salary.payments) {
     // Removing a person from the rotation must not erase money already paid.
-    const row = rows.get(recipientId) ?? { id: recipientId, name, amount: 0, count: 0, removed: true }
+    const row = rows.get(recipientId) ?? { id: recipientId, name, monthlyMax: null, amount: 0, count: 0, removed: true }
     row.amount += amount
     row.count++
     rows.set(recipientId, row)

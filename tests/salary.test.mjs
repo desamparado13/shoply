@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   currentRound, monthlyTotals, parseAmount, recordPayment, removeRecipient, salaryForMonth,
-  salaryMonth, startSalary,
+  salaryMonth, saveRecipient, startSalary,
 } from '../src/lib/salary.ts'
 
 const month = '2026-12'
@@ -75,4 +75,62 @@ test('manual reset and the local month boundary keep the edited list and start f
     assert.deepEqual(fresh.recipients, state.recipients)
     assert.equal(monthlyTotals(fresh).total, 0)
   }
+})
+
+test('owners stop at their separate monthly caps while Pot and Expenses keep rotating', () => {
+  let state = startSalary(month)
+  for (let round = 1; round <= 6; round++) {
+    if (round <= 5) state = recordPayment(state, 'owner-1', 500000)
+    state = recordPayment(state, 'owner-2', 200000)
+    state = recordPayment(state, 'pot', 500000)
+    state = recordPayment(state, 'expenses', 15000)
+    assert.equal(state.round, round + 1)
+    assert.equal(currentRound(state).next.id, round < 5 ? 'owner-1' : round === 5 ? 'owner-2' : 'pot')
+  }
+  const { remaining, eligibleCount, rows } = currentRound(state)
+  assert.equal(eligibleCount, 2)
+  assert.equal(remaining.get('owner-1'), 0)
+  assert.equal(remaining.get('owner-2'), 0)
+  assert.equal(remaining.has('pot'), false)
+  assert.equal(remaining.has('expenses'), false)
+  assert.deepEqual(rows.map(({ amount }) => amount), [2500000, 1200000, 3000000, 90000])
+  for (const fresh of [startSalary(month, state.recipients), salaryForMonth(state, '2027-01')]) {
+    assert.equal(currentRound(fresh).eligibleCount, 4)
+    assert.equal(currentRound(fresh).remaining.get('owner-1'), 2500000)
+    assert.equal(currentRound(fresh).remaining.get('owner-2'), 1200000)
+  }
+})
+
+test('a payment cannot exceed the remaining balance even by one centavo', () => {
+  let state = startSalary(month, [{ id: 'one', name: 'One', usualAmount: null, monthlyMax: 50000 }])
+  state = recordPayment(state, 'one', 49999)
+  assert.throws(() => recordPayment(state, 'one', 2), /exceed/)
+  assert.equal(currentRound(state).remaining.get('one'), 1)
+  state = recordPayment(state, 'one', 1)
+  assert.equal(currentRound(state).next, undefined)
+  assert.equal(currentRound(state).eligibleCount, 0)
+  assert.throws(() => recordPayment(state, 'one', 1))
+  state = saveRecipient(state, { ...state.recipients[0], monthlyMax: null })
+  assert.equal(currentRound(state).next.id, 'one')
+  assert.equal(currentRound(state).remaining.size, 0)
+  assert.equal(monthlyTotals(recordPayment(state, 'one', 50000)).total, 100000)
+})
+
+test('editing the last unpaid limit can complete a round without losing past payments', () => {
+  let state = startSalary(month, [
+    { id: 'a', name: 'A', usualAmount: null },
+    { id: 'b', name: 'B', usualAmount: null },
+  ])
+  state = recordPayment(state, 'a', 100)
+  state = recordPayment(state, 'b', 200)
+  state = recordPayment(state, 'a', 300)
+  state = saveRecipient(state, { ...state.recipients[1], monthlyMax: 150 })
+  assert.equal(state.round, 3)
+  assert.equal(currentRound(state).remaining.get('b'), 0)
+  assert.equal(currentRound(state).next.id, 'a')
+  assert.equal(monthlyTotals(state).total, 600)
+  assert.throws(() => saveRecipient(state, { ...state.recipients[1], monthlyMax: -1 }))
+  state = saveRecipient(state, { ...state.recipients[1], monthlyMax: 500 })
+  assert.equal(currentRound(state).remaining.get('b'), 300)
+  assert.equal(currentRound(recordPayment(state, 'a', 100)).next.id, 'b')
 })

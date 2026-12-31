@@ -196,6 +196,30 @@ button.salary-card-body {
   margin-bottom: 20px;
 }
 
+.salary-limit {
+  color: var(--text);
+  font-size: 13px;
+  margin: -15px 0 16px;
+}
+
+.salary-card.is-full {
+  background: color-mix(in srgb, var(--input) 88%, var(--text));
+  box-shadow: none;
+  filter: grayscale(1);
+}
+
+.is-full .salary-recipient,
+.is-full .salary-amount {
+  color: var(--text);
+}
+
+.is-full .salary-status {
+  background: color-mix(in srgb, var(--input) 80%, var(--text));
+  color: var(--text-strong);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
 .salary-status,
 .salary-pay {
   margin-top: auto;
@@ -428,6 +452,7 @@ button.salary-card-body {
   .salary-step { margin-bottom: 8px; }
   .salary-recipient { font-size: 15px; }
   .salary-amount { font-size: 22px; margin-bottom: 12px; }
+  .salary-limit { font-size: 12px; margin: -9px 0 10px; }
   .salary-pay, .salary-status { gap: 6px; font-size: 12px; padding: 6px 3px; }
   .salary-row { padding: 13px 12px; gap: 6px; grid-template-columns: 1fr auto minmax(60px, 25%); }
   .salary-name { gap: 6px; font-size: 14px; }

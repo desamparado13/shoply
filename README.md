@@ -40,6 +40,8 @@ Until the table is installed, signed-in changes stay in the current browser. Aft
 
 Select the highlighted recipient, enter the actual peso amount, and press Enter. Usual amounts are optional. The last payment starts another round. Monthly totals include payments to recipients removed from the rotation. Reset clears the current month's payments and starts round 1 with the same recipients. A new calendar month starts fresh using the device's local time. Salary tracks the current month only.
 
+New recipients have no monthly maximum by default. The starter amounts include monthly limits of ₱25,000 for Owner 1 and ₱12,000 for Owner 2. Use the pencil to set, change or clear a limit. Payments cannot exceed the remaining balance. A recipient at their limit stays visible as **FULL** and is skipped until the maximum is raised or cleared, the month changes or you reset the payments.
+
 Run `node --test tests/salary.test.mjs` with Node 24 to check the payment rotation and totals.
 
 ## GitHub
