@@ -26,6 +26,7 @@ import {
   Sun,
   Upload,
   Video,
+  Wallet,
   Wrench,
   Trash2,
   UserRound,
@@ -34,9 +35,10 @@ import {
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import './App.css'
+import SalaryView from './SalaryView'
 
 type Theme = 'light' | 'dark'
-type View = 'templates' | 'products' | 'accounts' | 'notes' | 'defects' | 'troubleshooting'
+type View = 'templates' | 'products' | 'accounts' | 'notes' | 'defects' | 'salary'
 
 type Variation = {
   id: string
@@ -127,15 +129,6 @@ type Defect = {
   createdAt: string
 }
 
-type TroubleshootingItem = {
-  id: string
-  errorName: string
-  errorImage: string
-  fix: string
-  fixImage: string
-  references: string
-}
-
 type ProductRow = {
   id: string
   name: string
@@ -219,15 +212,6 @@ type DefectRow = {
   created_at: string
 }
 
-type TroubleshootingRow = {
-  id: string
-  error_name: string
-  error_image_url: string | null
-  fix: string
-  fix_image_url: string | null
-  customer_references?: string | null
-}
-
 const peso = new Intl.NumberFormat('en-PH', {
   style: 'currency',
   currency: 'PHP',
@@ -258,7 +242,7 @@ const navItems: Array<{ id: View; label: string; icon: typeof LayoutTemplate }> 
   { id: 'products', label: 'Products', icon: Boxes },
   { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'defects', label: 'Defects', icon: Wrench },
-  { id: 'troubleshooting', label: 'Troubleshooting', icon: Wrench },
+  { id: 'salary', label: 'Salary', icon: Wallet },
 ]
 
 function App() {
@@ -276,7 +260,6 @@ function App() {
   const [cutHistory, setCutHistory] = useState<CutHistoryEntry[]>([])
   const [notes, setNotes] = useState<Note[]>([])
   const [defects, setDefects] = useState<Defect[]>([])
-  const [troubleshooting, setTroubleshooting] = useState<TroubleshootingItem[]>([])
   const [query, setQuery] = useState('')
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
@@ -329,7 +312,6 @@ function App() {
         setCutHistory([])
         setNotes([])
         setDefects([])
-        setTroubleshooting([])
         setAuthMessage('Sign in to load and save Shoply data.')
       }
     })
@@ -440,7 +422,6 @@ function App() {
       cutHistoryResult,
       notesResult,
       defectsResult,
-      troubleshootingResultInitial,
     ] = await Promise.all([
       supabase
         .from('products')
@@ -472,23 +453,7 @@ function App() {
         .select('id,kind,value,image_url,image_path,created_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: false }),
-      supabase
-        .from('troubleshooting')
-        .select('id,error_name,error_image_url,fix,fix_image_url,customer_references')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false }),
     ])
-
-    const troubleshootingReferencesMissing =
-      troubleshootingResultInitial.error?.message.includes('customer_references') ||
-      troubleshootingResultInitial.error?.message.includes('schema cache')
-    const troubleshootingResult = troubleshootingReferencesMissing
-      ? await supabase
-        .from('troubleshooting')
-        .select('id,error_name,error_image_url,fix,fix_image_url')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-      : troubleshootingResultInitial
 
     const mediaMissing =
       mediaResult.error?.message.includes("Could not find the table 'public.product_media'") ||
@@ -502,8 +467,7 @@ function App() {
         ? null
         : cutHistoryResult.error) ??
       notesResult.error ??
-      (defectsResult.error?.message.includes('defects') ? null : defectsResult.error) ??
-      (troubleshootingReferencesMissing ? null : troubleshootingResult.error)
+      (defectsResult.error?.message.includes('defects') ? null : defectsResult.error)
 
     if (firstError) {
       setAuthMessage(firstError.message)
@@ -517,7 +481,6 @@ function App() {
     const cutHistoryRows = (cutHistoryResult.data ?? []) as CutHistoryRow[]
     const noteRows = (notesResult.data ?? []) as NoteRow[]
     const defectRows = defectsResult.error?.message.includes('defects') ? [] : ((defectsResult.data ?? []) as DefectRow[])
-    const troubleshootingRows = (troubleshootingResult.data ?? []) as TroubleshootingRow[]
 
     const mappedTemplates = templateRows.map(mapEmailTemplateRow)
     setEmailTemplates(mappedTemplates)
@@ -553,15 +516,12 @@ function App() {
     setCutHistory(cutHistoryRows.map(mapCutHistoryRow))
     setNotes(noteRows.map((note) => ({ id: note.id, title: note.title, body: note.body })))
     setDefects(defectRows.map(mapDefectRow))
-    setTroubleshooting(troubleshootingRows.map(mapTroubleshootingRow))
     setAuthMessage(
       mediaMissing
         ? 'Data loaded. Run the product_media SQL migration to enable video links.'
         : defectsResult.error?.message.includes('defects')
           ? 'Data loaded. Run supabase/fix-defects.sql to enable Defects.'
-        : troubleshootingReferencesMissing
-          ? 'Data loaded. Run the troubleshooting references SQL migration to enable references.'
-        : `Saved data loaded for ${session?.user.email ?? 'your account'}.`,
+          : `Saved data loaded for ${session?.user.email ?? 'your account'}.`,
     )
   }
 
@@ -1139,50 +1099,6 @@ function App() {
     return { ok: true, message: 'All defects and their pictures were deleted.' }
   }
 
-  async function addTroubleshooting(item: TroubleshootingItem): Promise<OperationResult> {
-    if (!session) {
-      return { ok: false, message: 'Sign in before adding troubleshooting fixes.' }
-    }
-
-    const payload = {
-      user_id: session.user.id,
-      error_name: item.errorName,
-      error_image_url: item.errorImage || null,
-      fix: item.fix,
-      fix_image_url: item.fixImage || null,
-      customer_references: item.references || null,
-    }
-    const { error } = await supabase.from('troubleshooting').insert(payload)
-    const referencesMissing =
-      error &&
-      (error.message.includes('customer_references') || error.message.includes('schema cache'))
-
-    if (referencesMissing) {
-      const fallbackPayload = {
-        user_id: payload.user_id,
-        error_name: payload.error_name,
-        error_image_url: payload.error_image_url,
-        fix: payload.fix,
-        fix_image_url: payload.fix_image_url,
-      }
-      const { error: fallbackError } = await supabase.from('troubleshooting').insert(fallbackPayload)
-      if (fallbackError) {
-        return { ok: false, message: fallbackError.message }
-      }
-      await loadShoplyData(session.user.id)
-      return {
-        ok: true,
-        message: 'Troubleshoot added. Run supabase/fix-troubleshooting-references.sql to save references.',
-      }
-    }
-
-    if (error) {
-      return { ok: false, message: formatTroubleshootingError(error.message) }
-    }
-    await loadShoplyData(session.user.id)
-    return { ok: true, message: 'Troubleshoot added successfully.' }
-  }
-
   const connectedStatus = session ? (
     <div className="connected-pill">
       <div className="connected-dot">
@@ -1264,7 +1180,7 @@ function App() {
       </aside>
 
       <main className="workspace">
-        {!['accounts', 'templates'].includes(view) && (
+        {!['accounts', 'templates', 'salary'].includes(view) && (
           <header className="topbar">
             <div>
               <h1>{titleFor(view)}</h1>
@@ -1286,7 +1202,7 @@ function App() {
           </header>
         )}
 
-        {view !== 'accounts' && (
+        {view !== 'accounts' && view !== 'salary' && (
           <section className="stats-grid">
             {stats.map((stat) => {
               const Icon = stat.icon
@@ -1344,10 +1260,12 @@ function App() {
             onDeleteAll={deleteAllDefects}
           />
         )}
-        {view === 'troubleshooting' && (
-          <TroubleshootingView
-            items={troubleshooting}
-            onAdd={addTroubleshooting}
+        {view === 'salary' && (
+          <SalaryView
+            key={session?.user.id ?? 'guest'}
+            userId={session?.user.id}
+            theme={theme}
+            onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
           />
         )}
       </main>
@@ -3323,119 +3241,6 @@ function SalesCalendar({
   )
 }
 
-function TroubleshootingView({
-  items,
-  onAdd,
-}: {
-  items: TroubleshootingItem[]
-  onAdd: (item: TroubleshootingItem) => OperationResult | Promise<OperationResult>
-}) {
-  const [troubleshootingMode, setTroubleshootingMode] = useState<'add' | 'view'>('view')
-  const [copiedTroubleshootingId, setCopiedTroubleshootingId] = useState('')
-  const [savingTroubleshooting, setSavingTroubleshooting] = useState(false)
-  const [troubleshootingMessage, setTroubleshootingMessage] = useState('')
-
-  async function copyTroubleshootingFix(item: TroubleshootingItem) {
-    await navigator.clipboard.writeText(item.fix)
-    setCopiedTroubleshootingId(item.id)
-    window.setTimeout(() => {
-      setCopiedTroubleshootingId((current) => (current === item.id ? '' : current))
-    }, 900)
-  }
-
-  return (
-    <section className="troubleshooting-page">
-      <div className="quick-tabs" role="tablist" aria-label="Troubleshooting mode">
-        <button
-          className={troubleshootingMode === 'add' ? 'active' : ''}
-          onClick={() => setTroubleshootingMode('add')}
-          role="tab"
-          type="button"
-          aria-selected={troubleshootingMode === 'add'}
-        >
-          <Plus size={17} />
-          Add troubleshoot
-        </button>
-        <button
-          className={troubleshootingMode === 'view' ? 'active' : ''}
-          onClick={() => setTroubleshootingMode('view')}
-          role="tab"
-          type="button"
-          aria-selected={troubleshootingMode === 'view'}
-        >
-          <Wrench size={17} />
-          View troubleshoot
-        </button>
-      </div>
-      {troubleshootingMessage && <p className="inline-status">{troubleshootingMessage}</p>}
-
-      {troubleshootingMode === 'add' && (
-        <form
-          className="command-panel"
-          onSubmit={async (event) => {
-            event.preventDefault()
-            setSavingTroubleshooting(true)
-            setTroubleshootingMessage('Adding troubleshoot...')
-            const data = new FormData(event.currentTarget)
-            try {
-              const result = await onAdd({
-                id: crypto.randomUUID(),
-                errorName: String(data.get('errorName') || 'Untitled error'),
-                errorImage: String(data.get('errorImage') || ''),
-                fix: String(data.get('fix') || ''),
-                fixImage: String(data.get('fixImage') || ''),
-                references: String(data.get('references') || ''),
-              })
-              setTroubleshootingMessage(result.message)
-              if (!result.ok) return
-              event.currentTarget.reset()
-              setTroubleshootingMode('view')
-            } finally {
-              setSavingTroubleshooting(false)
-            }
-          }}
-        >
-          <div className="panel-heading">
-            <Wrench size={19} />
-            <div>
-              <h2>Add troubleshooting</h2>
-              <p>Error name, optional screenshots, references, and the exact fix.</p>
-            </div>
-          </div>
-          <input name="errorName" placeholder="Error name" required />
-          <textarea name="references" placeholder="References: customer usernames or examples (optional)" rows={3} />
-          <input name="errorImage" placeholder="Error image URL (optional)" />
-          <textarea name="fix" placeholder="Fix" rows={6} required />
-          <input name="fixImage" placeholder="Fix image URL (optional)" />
-          <button className="primary-button" type="submit" disabled={savingTroubleshooting}>
-            {savingTroubleshooting ? <LoaderCircle className="spin-icon" size={17} /> : <Plus size={17} />}
-            {savingTroubleshooting ? 'Adding troubleshoot...' : 'Add fix'}
-          </button>
-        </form>
-      )}
-
-      {troubleshootingMode === 'view' && (
-        <div className="troubleshooting-list compact-troubleshooting-list">
-          {items.map((item) => (
-            <article className="troubleshooting-card compact-troubleshooting-card" key={item.id}>
-              <h3>{item.errorName}</h3>
-              <button
-                className={`ghost-button ${copiedTroubleshootingId === item.id ? 'copy-glow' : ''}`}
-                type="button"
-                onClick={() => copyTroubleshootingFix(item)}
-              >
-                <Copy size={15} />
-                Copy fix
-              </button>
-            </article>
-          ))}
-          {!items.length && <p className="empty-state">No troubleshooting fixes yet.</p>}
-        </div>
-      )}
-    </section>
-  )
-}
-
 async function uploadProductImage(file: File, userId: string) {
   const extension = file.name.split('.').pop() || 'jpg'
   const path = `${userId}/${crypto.randomUUID()}.${extension}`
@@ -3624,20 +3429,6 @@ function formatProductMediaError(message: string) {
 
   if (lowerMessage.includes('media_type') || lowerMessage.includes('check constraint')) {
     return 'product_media still only allows videos. Run supabase/fix-shoply-latest.sql in SQL Editor.'
-  }
-
-  return message
-}
-
-function formatTroubleshootingError(message: string) {
-  const lowerMessage = message.toLowerCase()
-
-  if (lowerMessage.includes('row-level security')) {
-    return 'Troubleshooting save blocked by Supabase RLS. Run supabase/fix-troubleshooting-rls.sql in SQL Editor, then reload.'
-  }
-
-  if (lowerMessage.includes('customer_references') || lowerMessage.includes('schema cache')) {
-    return 'Troubleshooting references are not enabled yet. Run supabase/fix-troubleshooting-references.sql in SQL Editor, then reload.'
   }
 
   return message
@@ -3964,17 +3755,6 @@ function slugify(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'product'
 }
 
-function mapTroubleshootingRow(row: TroubleshootingRow): TroubleshootingItem {
-  return {
-    id: row.id,
-    errorName: row.error_name,
-    errorImage: row.error_image_url ?? '',
-    fix: row.fix,
-    fixImage: row.fix_image_url ?? '',
-    references: row.customer_references ?? '',
-  }
-}
-
 function titleFor(view: View) {
   const titles: Record<View, string> = {
     templates: 'Templates',
@@ -3982,7 +3762,7 @@ function titleFor(view: View) {
     accounts: 'Inventory - Accounts & Keys',
     notes: 'Notes',
     defects: 'Defects',
-    troubleshooting: 'Troubleshooting',
+    salary: 'Salary',
   }
   return titles[view]
 }

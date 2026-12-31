@@ -138,8 +138,7 @@
 .template-card,
 .note-card,
 .defect-card,
-.sales-table,
-.troubleshooting-card {
+.sales-table {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel);
@@ -1218,8 +1217,7 @@ h3 {
 }
 
 .entry-list,
-.note-list,
-.troubleshooting-list {
+.note-list {
   display: grid;
   gap: 10px;
 }
@@ -1241,15 +1239,6 @@ h3 {
 
 .note-list {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-}
-
-.troubleshooting-page {
-  display: grid;
-  gap: 14px;
-}
-
-.compact-troubleshooting-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 
 .entry-row,
@@ -1780,73 +1769,6 @@ h3 {
   padding: 12px;
 }
 
-.troubleshooting-card {
-  display: grid;
-  gap: 14px;
-  padding: 18px;
-}
-
-.compact-troubleshooting-card {
-  align-content: space-between;
-  gap: 12px;
-  min-height: 128px;
-}
-
-.compact-troubleshooting-card h3 {
-  color: var(--text-strong);
-  font-size: 17px;
-  line-height: 1.18;
-}
-
-.troubleshooting-card figure {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  margin: 0;
-  overflow: hidden;
-}
-
-.troubleshooting-card img {
-  aspect-ratio: 16 / 9;
-  display: block;
-  object-fit: cover;
-  width: 100%;
-}
-
-.troubleshooting-card figcaption {
-  align-items: center;
-  background: var(--surface);
-  color: var(--text-soft);
-  display: flex;
-  font-size: 13px;
-  gap: 7px;
-  padding: 8px 10px;
-}
-
-.fix-block {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  display: grid;
-  gap: 6px;
-  padding: 12px;
-}
-
-.reference-block {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
-}
-
-.reference-block p {
-  white-space: pre-wrap;
-}
-
-.fix-block strong {
-  color: var(--accent);
-}
-
-.fix-block p {
-  color: var(--text);
-}
-
 .sale-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -2314,14 +2236,6 @@ h3 {
   .inventory-actions,
   .history-row {
     grid-template-columns: 1fr;
-  }
-
-  .troubleshooting-card {
-    padding: 12px;
-  }
-
-  .troubleshooting-card img {
-    aspect-ratio: 4 / 3;
   }
 
   .entry-row {

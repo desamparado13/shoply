@@ -129,16 +129,25 @@ create index if not exists sales_entries_profile_recorded_at_idx
 create index if not exists sales_entries_recorded_date_idx
   on sales_entries (recorded_date);
 
-create table if not exists troubleshooting (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  error_name text not null,
-  error_image_url text,
-  fix text not null,
-  fix_image_url text,
-  customer_references text,
-  created_at timestamptz not null default now()
+create table if not exists public.salary_intervals (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  version bigint not null check (version > 0),
+  state jsonb not null check (
+    jsonb_typeof(state) = 'object'
+    and state ?& array['month', 'round', 'recipients', 'payments']
+    and jsonb_typeof(state->'recipients') = 'array'
+    and jsonb_typeof(state->'payments') = 'array'
+  )
 );
+
+alter table public.salary_intervals enable row level security;
+grant select, insert, update on public.salary_intervals to authenticated;
+
+drop policy if exists "Users can manage own salary intervals" on public.salary_intervals;
+create policy "Users can manage own salary intervals"
+on public.salary_intervals for all to authenticated
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
 
 alter table products enable row level security;
 alter table product_variations enable row level security;
@@ -150,7 +159,6 @@ alter table notes enable row level security;
 alter table sales enable row level security;
 alter table sales_entries enable row level security;
 alter table defects enable row level security;
-alter table troubleshooting enable row level security;
 
 drop policy if exists "Users can manage own products" on products;
 drop policy if exists "Users can manage own product variations" on product_variations;
@@ -165,7 +173,6 @@ drop policy if exists "Authenticated users can insert sales entries" on sales_en
 drop policy if exists "Authenticated users can update sales entries" on sales_entries;
 drop policy if exists "Authenticated users can delete sales entries" on sales_entries;
 drop policy if exists "Users can manage own defects" on defects;
-drop policy if exists "Users can manage own troubleshooting" on troubleshooting;
 
 create policy "Users can manage own products"
 on products for all
@@ -269,11 +276,6 @@ using (true);
 
 create policy "Users can manage own defects"
 on defects for all
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
-
-create policy "Users can manage own troubleshooting"
-on troubleshooting for all
 using (auth.uid() = user_id)
 with check (auth.uid() = user_id);
 

@@ -1,6 +1,6 @@
 # Shoply
 
-Shoply is a premium React + TypeScript dashboard for managing digital products, email templates, inventory credentials, notes, defects, and troubleshooting fixes.
+Shoply is a React + TypeScript dashboard for managing digital products, email templates, inventory credentials, notes, defects, and salary payment intervals.
 
 ## Stack
 
@@ -26,11 +26,21 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-key
 ```
 
-Run `supabase/schema.sql` in the Supabase SQL editor to create the Postgres tables, storage buckets, and row-level security policies. After signing in, Products, Product Variations, Email Templates, Accounts & Keys, Notes, Defects, and Troubleshooting records are saved to Supabase Postgres. For an existing Shoply database, run `supabase/fix-defects.sql` to add the Defects table and picture storage.
+Run `supabase/schema.sql` in the Supabase SQL editor to create the Postgres tables, storage buckets, and row-level security policies. After signing in, Products, Product Variations, Email Templates, Accounts & Keys, Notes, Defects, and Salary records are saved to Supabase Postgres. For an existing Shoply database, run `supabase/fix-defects.sql` to add the Defects table and picture storage.
 
 For an existing database, run `supabase/fix-pro-plus-keys.sql` to enable Pro Plus keys in inventory and cut history.
 
 Run `supabase/fix-windows-key-editions.sql` to enable separate Windows Pro and Windows Home inventories. Existing Windows keys remain available under Windows Pro.
+
+## Salary
+
+For an existing database, run [supabase/fix-salary.sql](supabase/fix-salary.sql) in the Supabase SQL editor. This adds a private payment rotation for each account and leaves existing troubleshooting data untouched.
+
+Until the table is installed, signed-in changes stay in the current browser. After installing the table, open Salary in that browser first to copy the rotation into an empty account. Signed-out data stays separate in the browser.
+
+Select the highlighted recipient, enter the actual peso amount, and press Enter. Usual amounts are optional. The last payment starts another round. Monthly totals include payments to recipients removed from the rotation. Reset clears the current month's payments and starts round 1 with the same recipients. A new calendar month starts fresh using the device's local time. Salary tracks the current month only.
+
+Run `node --test tests/salary.test.mjs` with Node 24 to check the payment rotation and totals.
 
 ## GitHub
 
