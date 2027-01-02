@@ -130,7 +130,7 @@ export function saveRecipient(salary: Salary, recipient: Recipient) {
 }
 
 export function recordPayment(salary: Salary, recipientId: string, amount: number) {
-  if (recipientId === expenseRecipient.id) throw new Error('Use Paid to close the expense list.')
+  if (recipientId === expenseRecipient.id) throw new Error('Select “Pay now” to close the expense list.')
   const { next, remaining } = currentRound(salary)
   if (!next || next.id !== recipientId) throw new Error('Select the next recipient to pay.')
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Enter a positive amount.')

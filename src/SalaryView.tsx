@@ -180,7 +180,7 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
                         </button>
                         {active ? (
                           <button className="salary-pay" type="button" onClick={() => openAction('settle')}>
-                            <LockKeyhole size={15} /> Paid
+                            <LockKeyhole size={15} /> Pay now
                           </button>
                         ) : (
                           <button className="salary-status" type="button" onClick={() => openAction('addExpense')}>
@@ -437,7 +437,7 @@ function ExpenseDialog({ mode, expenses, canSettle, onClose, onOpen, onSave }: {
               <button type="button" className={canSettle ? 'ghost-button' : 'primary-button'} onClick={() => onOpen('addExpense')}>
                 <Plus size={16} /> Add expense
               </button>
-              {canSettle && <button type="button" className="primary-button" onClick={() => onOpen('settle')}><LockKeyhole size={15} /> Paid</button>}
+              {canSettle && <button type="button" className="primary-button" onClick={() => onOpen('settle')}><LockKeyhole size={15} /> Pay now</button>}
             </>
           ) : (
             <>

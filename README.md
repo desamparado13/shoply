@@ -57,7 +57,7 @@ insert into shoply_private.expense_access (user_id, pin_hash)
 values ($1, $2);
 ```
 
-While signed in, use **Add expense** or **+** at any time. Saved items are permanent. **View list** shows the pending balance and itemized paid history. When every eligible recipient is paid, select **Paid** and enter your passcode. This records the pending total once, archives the list, and starts a new round. An empty list can be closed without adding a zero payment. Five wrong codes pause attempts for one minute. Both pending items and paid history survive resets and new months.
+While signed in, use **Add expense** or **+** at any time. Saved items are permanent. **View list** shows the pending balance and itemized paid history. When it’s the Expenses turn, select **Pay now** and enter your passcode. This records the pending total once, archives the list, and starts a new round. An empty list can be closed without adding a zero payment. Five wrong codes pause attempts for one minute. Both pending items and paid history survive resets and new months.
 
 Run `node --test tests/salary.test.mjs` with Node 24 to check the payment rotation and totals.
 
