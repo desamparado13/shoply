@@ -27,6 +27,8 @@ export type ExpenseEvent = {
   round: number
   month: string
   createdAt: string
+  expenseDate?: string | null
+  startsTurn?: boolean
 }
 
 export const expenseRecipient: Recipient = { id: 'expenses', name: 'Expenses', usualAmount: null }
@@ -45,7 +47,7 @@ export function expenseBatches(events: ExpenseEvent[]) {
       total += event.amount
     }
   }
-  return { pending, total, history: history.reverse() }
+  return { pending, total, history: history.reverse(), startsTurn: pending.some((item) => item.startsTurn) }
 }
 
 export function salaryMonth(date = new Date()) {
@@ -79,7 +81,7 @@ export function parseAmount(input: string) {
   return Number.isSafeInteger(cents) && cents > 0 && cents <= 999_999_999_999 ? cents : null
 }
 
-export function currentRound(salary: Salary) {
+export function currentRound(salary: Salary, expensesFirst = false) {
   const { rows, total } = monthlyTotals(salary)
   const remaining = new Map<string, number>()
   const eligible = new Set<string>()
@@ -96,7 +98,9 @@ export function currentRound(salary: Salary) {
       paid.set(payment.recipientId, payment.amount)
     }
   }
-  const next = salary.recipients.find(({ id }) => eligible.has(id) && !paid.has(id))
+  const next = expensesFirst
+    ? salary.recipients.find(({ id }) => id === expenseRecipient.id)
+    : salary.recipients.find(({ id }) => eligible.has(id) && !paid.has(id))
   return { paid, next, remaining, eligibleCount: eligible.size, rows, total }
 }
 
@@ -137,10 +141,10 @@ export function recordPayment(salary: Salary, recipientId: string, amount: numbe
 }
 
 export function closeExpenseRound(salary: Salary, events: ExpenseEvent[]) {
-  if (currentRound(salary).next?.id !== expenseRecipient.id) {
+  const { total, startsTurn } = expenseBatches(events)
+  if (currentRound(salary, startsTurn).next?.id !== expenseRecipient.id) {
     throw new Error('Pay the remaining recipients first.')
   }
-  const { total } = expenseBatches(events)
   const payment = { recipientId: expenseRecipient.id, name: expenseRecipient.name, amount: total, round: salary.round }
   return {
     ...salary,

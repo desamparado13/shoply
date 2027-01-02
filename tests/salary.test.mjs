@@ -181,3 +181,25 @@ test('Expenses stays last and cannot be bypassed, edited, deleted or paid early'
   assert.equal(monthlyTotals(updated).total, 700)
   assert.throws(() => closeExpenseRound(updated, []))
 })
+
+test('a pending opening balance gets one turn without fabricating salary payments', () => {
+  const salary = startSalary(month)
+  const entries = [
+    { name: 'Opening expense', amount: 10000, startsTurn: true, expenseDate: '2026-11-27' },
+    { name: 'Delivery', amount: 2000 },
+  ]
+  const batch = expenseBatches(entries)
+  const turn = currentRound(salary, batch.startsTurn)
+  assert.equal(turn.next.id, 'expenses')
+  assert.equal(turn.paid.size, 0)
+  assert.equal(turn.total, 0)
+  assert.equal(turn.remaining.get('owner-1'), 2500000)
+  const settled = closeExpenseRound(salary, entries)
+  assert.deepEqual(settled.payments, [{ recipientId: 'expenses', name: 'Expenses', amount: 12000, round: 1 }])
+  const events = [...entries, { name: null, amount: 12000 }, { name: 'Toll', amount: 900 }]
+  const next = expenseBatches(events)
+  assert.equal(next.startsTurn, false)
+  assert.equal(next.total, 900)
+  assert.equal(currentRound(settled, next.startsTurn).next.id, 'owner-1')
+  assert.throws(() => closeExpenseRound(settled, events), /remaining recipients/)
+})

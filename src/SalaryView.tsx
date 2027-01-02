@@ -128,8 +128,8 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
 
   const salary = withExpensesLast(salaryForMonth(record.state, month))
   const { recipients, round } = salary
-  const { paid, next, remaining, eligibleCount, rows, total } = currentRound(salary)
   const expenses = expenseBatches(record.events ?? [])
+  const { paid, next, remaining, eligibleCount, rows, total } = currentRound(salary, expenses.startsTurn)
   const expenseTurn = next?.id === expenseRecipient.id
 
   return (
@@ -309,6 +309,7 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
 const expenseDate = new Intl.DateTimeFormat('en-PH', {
   day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
 })
+const expenseDay = new Intl.DateTimeFormat('en-PH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 function ExpenseItems({ entries }: { entries: ExpenseEvent[] }) {
   if (!entries.length) return <p className="expense-empty">No expenses in this round.</p>
@@ -316,7 +317,9 @@ function ExpenseItems({ entries }: { entries: ExpenseEvent[] }) {
     <ul className="expense-items">
       {entries.map((entry, index) => (
         <li key={index}>
-          <span>{entry.name}<small>{expenseDate.format(new Date(entry.createdAt))}</small></span>
+          <span>{entry.name}<small>{entry.expenseDate
+            ? expenseDay.format(new Date(entry.expenseDate))
+            : expenseDate.format(new Date(entry.createdAt))}</small></span>
           <strong>{money(entry.amount)}</strong>
         </li>
       ))}

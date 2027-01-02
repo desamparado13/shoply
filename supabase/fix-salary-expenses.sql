@@ -22,6 +22,11 @@ create table if not exists shoply_private.expense_events (
   created_at timestamptz not null default now(),
   primary key (user_id, seq)
 );
+-- A dated opening balance can take the first turn without any salary payments.
+-- Only private imports can set these fields. A receipt ends the priority.
+alter table shoply_private.expense_events
+  add column if not exists expense_date date,
+  add column if not exists starts_turn boolean not null default false;
 alter table shoply_private.expense_access enable row level security;
 alter table shoply_private.expense_events enable row level security;
 revoke all on shoply_private.expense_access, shoply_private.expense_events from public, anon, authenticated;
@@ -32,7 +37,8 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'version', coalesce(s.version, 0), 'state', s.state,
     'events', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'name', e.name, 'amount', e.amount, 'month', e.month, 'round', e.round, 'createdAt', e.created_at
+        'name', e.name, 'amount', e.amount, 'month', e.month, 'round', e.round, 'createdAt', e.created_at,
+        'expenseDate', e.expense_date, 'startsTurn', e.starts_turn
       ) order by e.seq)
       from shoply_private.expense_events e where e.user_id = u.id
     ), '[]'::jsonb)
@@ -52,6 +58,7 @@ declare
   event_month text := p_state->>'month';
   event_round integer := (p_state->>'round')::integer;
   paid_total bigint;
+  expenses_first boolean;
   event_time timestamptz := now();
 begin
   if owner_id is null then raise exception 'Sign in to use Expenses.'; end if;
@@ -73,7 +80,7 @@ begin
       return '{"error":"Incorrect passcode."}';
     end if;
     event_round := event_round - 1;
-    select coalesce(sum(amount), 0) into paid_total
+    select coalesce(sum(amount), 0), coalesce(bool_or(starts_turn), false) into paid_total, expenses_first
     from shoply_private.expense_events
     where user_id = owner_id and seq > coalesce((
       select max(seq) from shoply_private.expense_events where user_id = owner_id and name is null
@@ -81,7 +88,7 @@ begin
     if p_amount is distinct from paid_total or event_round is distinct from
       (case when previous.state->>'month' = event_month then (previous.state->>'round')::integer else 1 end)
     then return '{"error":"conflict"}'; end if;
-    if exists (
+    if not expenses_first and exists (
       select 1 from jsonb_array_elements(p_state->'recipients') r
       where r->>'id' <> 'expenses'
         and not exists (
