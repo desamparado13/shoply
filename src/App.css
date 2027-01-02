@@ -9,6 +9,7 @@
   top: 0;
   display: flex;
   height: 100vh;
+  overflow-y: auto;
   flex-direction: column;
   gap: 24px;
   border-right: 1px solid var(--line);
@@ -60,8 +61,14 @@
 }
 
 .nav-list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   gap: 8px;
+}
+
+.nav-list .github-link {
+  margin-top: 16px;
 }
 
 .nav-list button,
@@ -93,42 +100,123 @@
   padding: 11px 12px;
 }
 
-.nav-list button:hover,
+.nav-list button:enabled:hover,
 .nav-list .active {
   background: var(--surface);
   border-color: var(--line);
   color: var(--text-strong);
 }
 
-.nav-auth-stack {
-  display: none;
+.connection-menu {
+  --connection-color: var(--danger);
+  --connection-bg: color-mix(in srgb, var(--danger) 10%, transparent);
+  --connection-line: color-mix(in srgb, var(--danger) 30%, transparent);
+  position: relative;
+  min-width: 0;
+  margin-bottom: 8px;
 }
 
-.nav-connected,
-.nav-logout {
-  align-items: center;
+.connection-menu[data-status='Connected'] {
+  --connection-color: var(--success);
+  --connection-bg: var(--success-bg);
+  --connection-line: var(--success-line);
+}
+
+.connection-menu[data-status='Checking'] {
+  --connection-color: var(--text);
+  --connection-bg: var(--surface);
+  --connection-line: var(--line);
+}
+
+.connection-menu .connection-toggle,
+.connection-menu .connection-toggle:enabled:hover {
+  width: 100%;
+  color: var(--connection-color);
+  background: var(--connection-bg);
+  border-color: var(--connection-line);
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.connection-toggle svg {
+  margin-left: auto;
+}
+
+.connection-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.connection-light {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: var(--connection-color);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--connection-bg);
+}
+
+.connection-panel {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 6px);
+  right: 0;
+  width: max(100%, min(250px, calc(100vw - 24px)));
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  padding: 16px;
+  background: var(--input);
+  color: var(--text);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  display: inline-flex;
-  font: inherit;
-  gap: 8px;
-  justify-content: center;
-  min-height: 38px;
-  padding: 0 10px;
+  border-radius: 12px;
+  box-shadow: var(--shadow-soft), 0 4px 16px rgb(0 0 0 / 10%);
+  font-size: 14px;
 }
 
-.nav-connected {
-  background: var(--success-bg);
-  color: var(--success);
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
+.connection-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  color: var(--connection-color);
 }
 
-.nav-logout {
-  background: var(--surface);
+.connection-label {
+  display: block;
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+.connection-panel strong {
+  display: block;
+  overflow-wrap: anywhere;
   color: var(--text-strong);
-  cursor: pointer;
+  font-weight: 600;
+}
+
+.connection-panel .connection-logout {
+  justify-content: center;
+  min-height: 42px;
+  margin-top: 16px;
+  padding: 8px;
+  width: 100%;
+  border-color: var(--line);
+  color: var(--danger);
+}
+
+.connection-panel .connection-logout:enabled:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.nav-list .nav-chatbox:disabled {
+  margin-top: auto;
+  cursor: default;
+  opacity: 1;
+  color: var(--accent);
+  background: var(--wash);
+  border-color: var(--line-strong);
+  font-weight: 600;
 }
 
 .auth-panel,
@@ -150,47 +238,6 @@
   gap: 10px;
   margin-top: auto;
   padding: 8px;
-}
-
-.connected-pill {
-  align-items: center;
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 26px minmax(0, 1fr) 32px;
-  min-height: 34px;
-}
-
-.connected-dot {
-  align-items: center;
-  aspect-ratio: 1;
-  background: var(--success-bg);
-  border: 1px solid var(--success-line);
-  border-radius: 999px;
-  color: var(--success);
-  display: inline-flex;
-  justify-content: center;
-}
-
-.connected-pill span {
-  color: var(--text-strong);
-  font-size: 11px;
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.connected-pill button {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--text-strong);
-  cursor: pointer;
-  font: inherit;
-  height: 32px;
-  justify-content: center;
-  padding: 0;
 }
 
 .section-kicker,
@@ -1802,56 +1849,45 @@ h3 {
 
   .sidebar {
     height: auto;
+    overflow: visible;
     position: static;
   }
 
-  .auth-panel.is-connected {
-    display: none;
+  .nav-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .nav-list {
+  .nav-list:has(.connection-menu) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .nav-auth-stack {
-    display: grid;
-    gap: 8px;
+  .nav-list .github-link {
+    grid-column: 1 / -1;
+  }
+
+  .connection-menu {
     grid-column: 4;
-    grid-row: 1 / span 2;
-  }
-
-  .nav-list button:nth-of-type(1) {
-    grid-column: 1;
     grid-row: 1;
+    margin: 0;
   }
 
-  .nav-list button:nth-of-type(2) {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .nav-list button:nth-of-type(3) {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
-  .nav-list button:nth-of-type(4) {
-    grid-column: 1;
+  .nav-list .nav-chatbox:disabled {
+    grid-column: 4;
     grid-row: 2;
-  }
-
-  .nav-list button:nth-of-type(5) {
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  .nav-list button:nth-of-type(6) {
-    grid-column: 3;
-    grid-row: 2;
+    margin: 0;
   }
 
   .nav-list button {
     justify-content: center;
+  }
+
+  .connection-toggle {
+    height: 100%;
+  }
+
+  .connection-toggle svg {
+    display: none;
   }
 
   .stats-grid,
@@ -1872,6 +1908,18 @@ h3 {
     padding: 16px;
   }
 
+  .nav-list > button,
+  .connection-menu .connection-toggle {
+    min-height: 44px;
+    padding: 6px;
+    gap: 6px;
+    font-size: 14px;
+  }
+
+  .nav-list > button svg {
+    flex: none;
+  }
+
   .topbar {
     align-items: flex-start;
     flex-direction: column;
@@ -1889,6 +1937,14 @@ h3 {
   .email-corrector-grid,
   .template-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 390px) {
+  .nav-list > button,
+  .connection-menu .connection-toggle {
+    flex-direction: column;
+    line-height: 1.1;
   }
 }
 
@@ -1931,14 +1987,6 @@ h3 {
     padding: 10px;
   }
 
-  .auth-panel.is-connected {
-    display: none;
-  }
-
-  .connected-pill {
-    grid-template-columns: 32px minmax(0, 1fr) 38px;
-  }
-
   .auth-panel .section-kicker,
   .auth-panel p {
     font-size: 11px;
@@ -1953,47 +2001,27 @@ h3 {
   }
 
   .nav-list {
-    display: grid;
-    gap: 8px;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    overflow: visible;
+    gap: 6px;
     padding-bottom: 2px;
   }
 
-  .nav-list button {
-    font-size: 12px;
-    justify-content: center;
-    min-height: 44px;
+  .nav-list > button,
+  .connection-menu .connection-toggle {
     min-width: 0;
-    overflow: hidden;
-    padding: 0 4px;
-  }
-
-  .nav-list button svg {
-    flex: 0 0 auto;
-  }
-
-  .nav-list button {
+    gap: 5px;
+    padding: 0 3px;
     text-align: center;
+    font-size: 12px;
   }
 
-  .nav-auth-stack {
-    gap: 8px;
-    grid-column: 4;
-    grid-row: 1 / span 2;
+  .connection-menu .connection-toggle {
+    font-size: 11px;
+    gap: 6px;
   }
 
-  .nav-connected,
-  .nav-logout {
-    font-size: 10px;
-    min-height: 44px;
-    padding: 0 4px;
-  }
-
-  .nav-connected span,
-  .nav-logout span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .connection-light {
+    width: 6px;
+    height: 6px;
   }
 
   .workspace {

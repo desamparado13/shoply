@@ -10,9 +10,9 @@ import {
   Image,
   KeyRound,
   LayoutTemplate,
-  LogOut,
   LoaderCircle,
   Mail,
+  MessageCircle,
   Moon,
   PackagePlus,
   Pencil,
@@ -34,6 +34,7 @@ import {
 } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from './lib/supabase'
+import ConnectionMenu from './ConnectionMenu'
 import './App.css'
 import SalaryView from './SalaryView'
 
@@ -390,6 +391,7 @@ function App() {
               password: authPassword,
             })
 
+      if (!error) setAuthPassword('')
       setAuthMessage(
         error
           ? error.message
@@ -402,15 +404,6 @@ function App() {
     } finally {
       setAuthLoading(false)
     }
-  }
-
-  async function signOut() {
-    await supabase.auth.signOut()
-  }
-
-  async function confirmSignOut() {
-    if (!window.confirm('Sign out of Shoply?')) return
-    await signOut()
   }
 
   async function loadShoplyData(userId: string) {
@@ -1099,18 +1092,6 @@ function App() {
     return { ok: true, message: 'All defects and their pictures were deleted.' }
   }
 
-  const connectedStatus = session ? (
-    <div className="connected-pill">
-      <div className="connected-dot">
-        <ShieldCheck size={16} />
-      </div>
-      <span>Connected</span>
-      <button onClick={confirmSignOut} type="button" aria-label="Sign out" title={session.user.email ?? 'Sign out'}>
-        <LogOut size={15} />
-      </button>
-    </div>
-  ) : null
-
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -1125,6 +1106,7 @@ function App() {
         </div>
 
         <nav className="nav-list" aria-label="Primary">
+          {session && <ConnectionMenu key={session.user.id} user={session.user} />}
           {navItems.map((item) => {
             const Icon = item.icon
             return (
@@ -1139,44 +1121,33 @@ function App() {
               </button>
             )
           })}
+          <a className="github-link" href="https://github.com/desamparado13/shoply" target="_blank">
+            <GitBranch size={16} />
+            desamparado13/shoply
+          </a>
           {session && (
-            <div className="nav-auth-stack" aria-label="Connection status">
-              <div className="nav-connected">
-                <ShieldCheck size={15} />
-                <span>Connected</span>
-              </div>
-              <button className="nav-logout" onClick={confirmSignOut} type="button" aria-label="Sign out" title={session.user.email ?? 'Sign out'}>
-                <LogOut size={16} />
-                <span>Logout</span>
-              </button>
-            </div>
+            <button type="button" className="nav-chatbox" title="Chatbox is coming soon" disabled>
+              <MessageCircle size={17} />
+              Chatbox
+            </button>
           )}
         </nav>
 
-        <a className="github-link" href="https://github.com/desamparado13/shoply" target="_blank">
-          <GitBranch size={16} />
-          desamparado13/shoply
-        </a>
-
-        <div className={`auth-panel ${session ? 'is-connected' : ''}`}>
-          {session ? (
-            connectedStatus
-          ) : (
-            <>
-              <div className="section-kicker">
-                <ShieldCheck size={15} />
-                Supabase Auth
-              </div>
-              <input value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="email@shoply.ph" type="email" />
-              <input value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder="Password" type="password" />
-              <div className="button-row">
-                <button disabled={authLoading} onClick={() => handleAuth('signIn')} type="button">Sign in</button>
-                <button disabled={authLoading} onClick={() => handleAuth('signUp')} type="button">Sign up</button>
-              </div>
-              <p>{authMessage}</p>
-            </>
-          )}
-        </div>
+        {!session && (
+          <div className="auth-panel">
+            <div className="section-kicker">
+              <ShieldCheck size={15} />
+              Supabase Auth
+            </div>
+            <input value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="email@shoply.ph" type="email" />
+            <input value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder="Password" type="password" />
+            <div className="button-row">
+              <button disabled={authLoading} onClick={() => handleAuth('signIn')} type="button">Sign in</button>
+              <button disabled={authLoading} onClick={() => handleAuth('signUp')} type="button">Sign up</button>
+            </div>
+            <p>{authMessage}</p>
+          </div>
+        )}
       </aside>
 
       <main className="workspace">

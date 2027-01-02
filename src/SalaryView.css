@@ -505,8 +505,8 @@ button.salary-card-body {
 }
 
 @media (max-width: 560px) {
-  .app-shell:has(.salary-page) .sidebar:has(.auth-panel:not(.is-connected)) { position: static; }
-  .app-shell:has(.auth-panel.is-connected) button.salary-card-body { scroll-margin-top: 130px; }
+  .app-shell:has(.salary-page) .sidebar:has(.auth-panel) { position: static; }
+  .app-shell:has(.connection-menu) button.salary-card-body { scroll-margin-top: 130px; }
   .salary-page { gap: 22px; padding: 6px 5px; }
   .salary-header { flex-wrap: wrap; }
   .salary-header h1 { font-size: 25px; }
