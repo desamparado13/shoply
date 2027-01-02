@@ -12,7 +12,6 @@ import {
   LayoutTemplate,
   LoaderCircle,
   Mail,
-  MessageCircle,
   Moon,
   PackagePlus,
   Pencil,
@@ -36,6 +35,7 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import ConnectionMenu from './ConnectionMenu'
 import './App.css'
+import Chatbox from './Chatbox'
 import SalaryView from './SalaryView'
 
 type Theme = 'light' | 'dark'
@@ -1125,12 +1125,7 @@ function App() {
             <GitBranch size={16} />
             desamparado13/shoply
           </a>
-          {session && (
-            <button type="button" className="nav-chatbox" title="Chatbox is coming soon" disabled>
-              <MessageCircle size={17} />
-              Chatbox
-            </button>
-          )}
+          {session && <Chatbox key={`chat-${session.user.id}`} userId={session.user.id} />}
         </nav>
 
         {!session && (

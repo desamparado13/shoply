@@ -32,6 +32,12 @@ For an existing database, run `supabase/fix-pro-plus-keys.sql` to enable Pro Plu
 
 Run `supabase/fix-windows-key-editions.sql` to enable separate Windows Pro and Windows Home inventories. Existing Windows keys remain available under Windows Pro.
 
+## Chatbox
+
+For new and existing databases, run [supabase/fix-chatbox.sql](supabase/fix-chatbox.sql) once in the Supabase SQL editor. It creates the chat history table, restricts access to the signed-in account, and enables Realtime for that table.
+
+Choose Zoshua, Top, or Person 3 each time you open Chatbox. Everyone using the same Shoply login can read the conversation and pick any of the three nicknames. Switch changes the display name for future messages on that device. The latest 50 messages load first. Use **Load older messages** for previous pages. Messages remain available across months.
+
 ## Salary
 
 For an existing database, run [supabase/fix-salary.sql](supabase/fix-salary.sql) in the Supabase SQL editor. This adds a private payment rotation for each account and leaves existing troubleshooting data untouched.

@@ -209,14 +209,18 @@
   color: var(--danger);
 }
 
-.nav-list .nav-chatbox:disabled {
+.nav-list .nav-chatbox {
   margin-top: auto;
-  cursor: default;
-  opacity: 1;
   color: var(--accent);
   background: var(--wash);
   border-color: var(--line-strong);
   font-weight: 600;
+}
+
+.nav-list .nav-chatbox:enabled:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--wash);
 }
 
 .auth-panel,
@@ -1872,7 +1876,7 @@ h3 {
     margin: 0;
   }
 
-  .nav-list .nav-chatbox:disabled {
+  .nav-list .nav-chatbox {
     grid-column: 4;
     grid-row: 2;
     margin: 0;
