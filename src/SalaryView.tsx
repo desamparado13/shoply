@@ -102,7 +102,7 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
       }
       if (expense) {
         const { next } = currentRound(updated.state)
-        message = `Expenses paid. ${next?.name ?? 'Expenses'} is next.`
+        message = `Expenses paid. ${next?.name ?? 'Expenses'} is now active.`
       }
       setReceipt(message ?? '')
     } catch (error) {
@@ -129,7 +129,7 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
   const salary = withExpensesLast(salaryForMonth(record.state, month))
   const { recipients, round } = salary
   const expenses = expenseBatches(record.events ?? [])
-  const { paid, next, remaining, eligibleCount, rows, total } = currentRound(salary, expenses.startsTurn)
+  const { paid, next, upcoming, remaining, eligibleCount, rows, total } = currentRound(salary, expenses.startsTurn)
   const expenseTurn = next?.id === expenseRecipient.id
 
   return (
@@ -164,11 +164,13 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
           {recipients.map((recipient, index) => {
             const { id, name, usualAmount, monthlyMax } = recipient
             const active = next?.id === id
+            const upNext = upcoming?.id === id
             if (id === expenseRecipient.id) {
               return (
                 <li key={id} className={`salary-card expense-card${active ? ' is-next' : ''}`} aria-current={active ? 'step' : undefined}>
                   <div className="salary-card-body">
                     <span className="salary-step"><ReceiptText size={17} /></span>
+                    {upNext && <span className="salary-next-badge">Next</span>}
                     <span className="salary-recipient">Expenses</span>
                     {record.events ? (
                       <>
@@ -203,17 +205,18 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
             const amount = paid.get(id)
             const available = remaining.get(id)
             const full = available === 0
-            const status = full ? 'full' : active ? 'next' : amount ? 'paid' : 'waiting'
+            const status = full ? 'full' : active ? 'next' : amount ? 'paid' : upNext ? 'upcoming' : 'waiting'
             const CardBody = active ? 'button' : 'div'
             return (
               <li key={id} className={`salary-card is-${status}`} aria-current={active ? 'step' : undefined}>
                 <CardBody
                   className="salary-card-body"
                   type={active ? 'button' : undefined}
-                  aria-label={active ? `Record payment for ${name}, next to pay` : undefined}
+                  aria-label={active ? `Record payment for ${name}` : undefined}
                   onClick={active ? () => openAction({ type: 'pay', recipient }) : undefined}
                 >
                   <span className="salary-step">{full || amount ? <Check size={18} /> : index + 1}</span>
+                  {upNext && status === 'paid' && <span className="salary-next-badge">Next</span>}
                   <span className="salary-recipient">{name}</span>
                   <span className="salary-amount">{usualAmount ? money(usualAmount) : 'Variable'}</span>
                   {monthlyMax != null && available != null && (
@@ -223,8 +226,10 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
                     <span className="salary-status">FULL</span>
                   ) : active ? (
                     <span className="salary-pay" key={round}>
-                      <span className="salary-light" /> Next to pay <ArrowRight size={16} />
+                      <span className="salary-light" /> Record payment
                     </span>
+                  ) : status === 'upcoming' ? (
+                    <span className="salary-status"><ArrowRight size={16} /> Next</span>
                   ) : (
                     <span className="salary-status">
                       {amount
@@ -501,7 +506,7 @@ function SalaryDialog({ action, salary, available, onClose, onDelete, onSave }: 
       if (action.type === 'pay' && amount) {
         const updated = recordPayment(salary, action.recipient.id, amount)
         const { next } = currentRound(updated)
-        const message = next ? `${next.name} is next.` : 'All recipients are full.'
+        const message = next ? `${next.name} is now active.` : 'All recipients are full.'
         await onSave(updated, `${money(amount)} paid to ${action.recipient.name}. ${message}`)
       } else if (action.type === 'reset') {
         await onSave(startSalary(salary.month, salary.recipients))

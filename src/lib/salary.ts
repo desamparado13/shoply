@@ -101,7 +101,11 @@ export function currentRound(salary: Salary, expensesFirst = false) {
   const next = expensesFirst
     ? salary.recipients.find(({ id }) => id === expenseRecipient.id)
     : salary.recipients.find(({ id }) => eligible.has(id) && !paid.has(id))
-  return { paid, next, remaining, eligibleCount: eligible.size, rows, total }
+  // Expenses closes the round, so the first eligible person can go again.
+  const upcoming = next && salary.recipients.find(({ id }) =>
+    id !== next.id && eligible.has(id) && (next.id === expenseRecipient.id || !paid.has(id)),
+  )
+  return { paid, next, upcoming, remaining, eligibleCount: eligible.size, rows, total }
 }
 
 function advanceIfComplete(salary: Salary) {

@@ -104,6 +104,23 @@
   border-color: var(--success-line);
 }
 
+.is-upcoming .salary-status,
+.salary-next-badge {
+  color: var(--accent);
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.salary-next-badge {
+  position: absolute;
+  top: calc(var(--inset) + 6px);
+  left: calc(var(--inset) + 40px);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
 .salary-card-body {
   display: flex;
   flex-direction: column;

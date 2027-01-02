@@ -191,6 +191,7 @@ test('a pending opening balance gets one turn without fabricating salary payment
   const batch = expenseBatches(entries)
   const turn = currentRound(salary, batch.startsTurn)
   assert.equal(turn.next.id, 'expenses')
+  assert.equal(turn.upcoming.id, 'owner-1')
   assert.equal(turn.paid.size, 0)
   assert.equal(turn.total, 0)
   assert.equal(turn.remaining.get('owner-1'), 2500000)
@@ -202,4 +203,27 @@ test('a pending opening balance gets one turn without fabricating salary payment
   assert.equal(next.total, 900)
   assert.equal(currentRound(settled, next.startsTurn).next.id, 'owner-1')
   assert.throws(() => closeExpenseRound(settled, events), /remaining recipients/)
+})
+
+test('Next follows the saved order, wraps after Expenses and skips full recipients', () => {
+  let state = startSalary(month, [
+    { id: 'b', name: 'Owner 2', monthlyMax: 20000 },
+    { id: 'a', name: 'Owner 1', monthlyMax: 50000 },
+    { id: 'pot', name: 'Pot' },
+    { id: 'expenses', name: 'Expenses' },
+  ])
+  assert.equal(currentRound(state, true).upcoming.id, 'b')
+  assert.equal(currentRound(state).upcoming.id, 'a')
+  assert.throws(() => recordPayment(state, 'a', 100))
+  state = recordPayment(state, 'b', 20000)
+  assert.equal(currentRound(state).upcoming.id, 'pot')
+  state = recordPayment(state, 'a', 10000)
+  assert.equal(currentRound(state).upcoming.id, 'expenses')
+  state = recordPayment(state, 'pot', 15000)
+  assert.equal(currentRound(state).next.id, 'expenses')
+  assert.equal(currentRound(state).upcoming.id, 'a')
+  const nextRound = closeExpenseRound(state, [])
+  assert.equal(currentRound(nextRound).next.id, 'a')
+  assert.equal(currentRound(nextRound).upcoming.id, 'pot')
+  assert.equal(currentRound(withExpensesLast(startSalary(month, []))).upcoming, undefined)
 })
