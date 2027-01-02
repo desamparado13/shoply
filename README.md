@@ -38,9 +38,20 @@ For an existing database, run [supabase/fix-salary.sql](supabase/fix-salary.sql)
 
 Until the table is installed, signed-in changes stay in the current browser. After installing the table, open Salary in that browser first to copy the rotation into an empty account. Signed-out data stays separate in the browser.
 
-Select the highlighted recipient, enter the actual peso amount, and press Enter. Usual amounts are optional. The last payment starts another round. Monthly totals include payments to recipients removed from the rotation. Reset clears the current month's payments and starts round 1 with the same recipients. A new calendar month starts fresh using the device's local time. Salary tracks the current month only.
+Select the highlighted recipient, enter the actual peso amount, and press Enter. Usual amounts are optional. Monthly totals include payments to recipients removed from the rotation. Reset clears the current month's payment totals and starts round 1 with the same recipients. A new calendar month starts fresh using the device's local time.
 
 New recipients have no monthly maximum by default. The starter amounts include monthly limits of ₱25,000 for Owner 1 and ₱12,000 for Owner 2. Use the pencil to set, change or clear a limit. Payments cannot exceed the remaining balance. A recipient at their limit stays visible as **FULL** and is skipped until the maximum is raised or cleared, the month changes or you reset the payments.
+
+### Expenses
+
+After installing the Salary table, run [supabase/fix-salary-expenses.sql](supabase/fix-salary-expenses.sql) for both new and existing projects. Provision each participating account in the private schema with its auth user UUID and a bcrypt hash of its four-digit passcode generated locally. Use a private admin connection and bind the UUID and hash to the parameters below. Keep credentials and hashes out of source control.
+
+```sql
+insert into shoply_private.expense_access (user_id, pin_hash)
+values ($1, $2);
+```
+
+While signed in, use **Add expense** or **+** at any time. Saved items are permanent. **View list** shows the pending balance and itemized paid history. When every eligible recipient is paid, select **Paid** and enter your passcode. This records the pending total once, archives the list, and starts a new round. An empty list can be closed without adding a zero payment. Five wrong codes pause attempts for one minute. Both pending items and paid history survive resets and new months.
 
 Run `node --test tests/salary.test.mjs` with Node 24 to check the payment rotation and totals.
 

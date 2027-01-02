@@ -1,8 +1,11 @@
 import { supabase } from './supabase'
-import { salaryMonth, startSalary, type Salary } from './salary'
+import {
+  closeExpenseRound, expenseBatches, salaryMonth, startSalary, type ExpenseEvent, type Salary,
+} from './salary'
 
 type Snapshot = { state: Salary; version: number }
-export type SalaryRecord = Snapshot & { storage: 'account' | 'device' }
+export type SalaryRecord = Snapshot & { storage: 'account' | 'device'; events?: ExpenseEvent[] }
+export type ExpenseAction = { name: string; amount: number } | { passcode: string }
 
 export class SalaryConflict extends Error {
   constructor() {
@@ -19,12 +22,14 @@ function readDevice(userId?: string): Snapshot | null {
   return raw ? JSON.parse(raw) : null
 }
 
-function readAccount(userId: string, signal: AbortSignal) {
-  return supabase.from('salary_intervals')
-    .select('state,version')
-    .eq('user_id', userId)
-    .abortSignal(signal)
-    .maybeSingle<Snapshot>()
+async function readAccount(userId: string, signal: AbortSignal) {
+  const book = await supabase.rpc('read_salary_book').abortSignal(signal)
+  if (book.error?.code !== 'PGRST202') {
+    return { data: book.data as (Snapshot & { events: ExpenseEvent[] }) | null, error: book.error }
+  }
+  // Keep the rest of Salary available on installations awaiting the expenses migration.
+  return supabase.from('salary_intervals').select('state,version').eq('user_id', userId)
+    .abortSignal(signal).maybeSingle<Snapshot>()
 }
 
 export async function loadSalary(userId: string | undefined, signal: AbortSignal): Promise<SalaryRecord> {
@@ -33,12 +38,13 @@ export async function loadSalary(userId: string | undefined, signal: AbortSignal
     const { data, error } = await readAccount(userId, signal)
     signal.throwIfAborted()
     if (!error) {
-      if (data) return { ...data, storage: 'account' }
+      if (data?.version) return { ...data, storage: 'account' }
+      const empty: SalaryRecord = { ...initial, storage: 'account', events: data && 'events' in data ? data.events : undefined }
       // Upgrade a pre-migration device record only into an empty account.
       const local = readDevice(userId)
       if (local) {
         try {
-          const migrated = await saveSalary(userId, { ...initial, storage: 'account' }, local.state)
+          const migrated = await saveSalary(userId, empty, local.state)
           if (readDevice(userId)?.version === local.version) localStorage.removeItem(deviceKey(userId))
           return migrated
         } catch (error) {
@@ -49,7 +55,7 @@ export async function loadSalary(userId: string | undefined, signal: AbortSignal
           return { ...latest.data, storage: 'account' }
         }
       }
-      return { ...initial, storage: 'account' }
+      return empty
     }
     // Only use device storage when the salary table hasn't been installed.
     // Network and permission errors must never start a second payment rotation.
@@ -73,5 +79,25 @@ export async function saveSalary(userId: string | undefined, current: SalaryReco
     if (error?.code === '23505' || (!error && !data)) throw new SalaryConflict()
     if (error) throw new Error(error.message)
   }
-  return { ...snapshot, storage: current.storage }
+  return { ...current, ...snapshot }
+}
+
+export async function saveExpense(current: SalaryRecord, salary: Salary, action: ExpenseAction): Promise<SalaryRecord> {
+  if (current.storage !== 'account' || !current.events) {
+    throw new Error('Expenses require a connected salary account.')
+  }
+  const settling = 'passcode' in action
+  const state = settling ? closeExpenseRound(salary, current.events) : salary
+  const { data, error } = await supabase.rpc('write_salary_expense', {
+    p_version: current.version,
+    p_state: state,
+    p_count: current.events.length,
+    p_name: settling ? null : action.name,
+    p_amount: settling ? expenseBatches(current.events).total : action.amount,
+    p_pin: settling ? action.passcode : null,
+  })
+  if (error) throw new Error(error.message)
+  if (data.error === 'conflict') throw new SalaryConflict()
+  if (data.error) throw new Error(data.error)
+  return { ...current, state, version: current.version + 1, events: [...current.events, data.event] }
 }

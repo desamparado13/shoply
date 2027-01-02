@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  currentRound, monthlyTotals, parseAmount, recordPayment, removeRecipient, salaryForMonth,
-  salaryMonth, saveRecipient, startSalary,
+  closeExpenseRound, currentRound, expenseBatches, monthlyTotals, parseAmount, recordPayment,
+  removeRecipient, salaryForMonth, salaryMonth, saveRecipient, startSalary, withExpensesLast,
 } from '../src/lib/salary.ts'
 
 const month = '2026-12'
@@ -25,7 +25,7 @@ test('only the next recipient can be paid, and the actual amount counts across r
   assert.equal(currentRound(state).next.id, 'owner-2')
   state = recordPayment(state, 'owner-2', 200000)
   state = recordPayment(state, 'pot', 500000)
-  state = recordPayment(state, 'expenses', 25350)
+  state = closeExpenseRound(state, [{ name: 'Transport', amount: 25350 }])
   assert.equal(state.round, 2)
   assert.equal(currentRound(state).next.id, 'owner-1')
   assert.equal(currentRound(state).paid.size, 0)
@@ -54,14 +54,16 @@ test('removing the next and last unpaid recipients advances the rotation', () =>
   state = removeRecipient(state, 'owner-2')
   assert.equal(currentRound(state).next.id, 'pot')
   state = removeRecipient(state, 'pot')
-  state = removeRecipient(state, 'expenses')
+  state = closeExpenseRound(state, [])
   assert.equal(state.round, 2)
   assert.equal(currentRound(state).next.id, 'owner-1')
   state = recordPayment(state, 'owner-1', 1)
+  assert.equal(currentRound(state).next.id, 'expenses')
+  state = closeExpenseRound(state, [])
   assert.equal(state.round, 3)
   state = removeRecipient(state, 'owner-1')
-  assert.equal(currentRound(state).next, undefined)
-  assert.deepEqual(salaryForMonth(state, '2027-01').recipients, [])
+  assert.equal(currentRound(state).next.id, 'expenses')
+  assert.equal(salaryForMonth(state, '2027-01').recipients.length, 1)
 })
 
 test('manual reset and the local month boundary keep the edited list and start from zero', () => {
@@ -83,7 +85,7 @@ test('owners stop at their separate monthly caps while Pot and Expenses keep rot
     if (round <= 5) state = recordPayment(state, 'owner-1', 500000)
     state = recordPayment(state, 'owner-2', 200000)
     state = recordPayment(state, 'pot', 500000)
-    state = recordPayment(state, 'expenses', 15000)
+    state = closeExpenseRound(state, [{ name: 'Utilities', amount: 15000 }])
     assert.equal(state.round, round + 1)
     assert.equal(currentRound(state).next.id, round < 5 ? 'owner-1' : round === 5 ? 'owner-2' : 'pot')
   }
@@ -133,4 +135,49 @@ test('editing the last unpaid limit can complete a round without losing past pay
   state = saveRecipient(state, { ...state.recipients[1], monthlyMax: 500 })
   assert.equal(currentRound(state).remaining.get('b'), 300)
   assert.equal(currentRound(recordPayment(state, 'a', 100)).next.id, 'b')
+})
+
+test('each receipt closes only the pending items, leaving a read-only history across resets', () => {
+  const events = [
+    { name: 'Fuel', amount: 10000 },
+    { name: 'Tolls', amount: 1250 },
+    { name: null, amount: 11250 },
+    { name: 'Delivery', amount: 2222 },
+    { name: null, amount: 2222 },
+    { name: 'Rent', amount: 30000 },
+    { name: 'Rent', amount: 5050 },
+  ]
+  const { history, pending, total } = expenseBatches(events)
+  assert.equal(total, 35050)
+  assert.deepEqual(pending, events.slice(-2))
+  assert.deepEqual(history[0].entries, [events[3]])
+  assert.deepEqual(history[1].entries, events.slice(0, 2))
+  const salary = withExpensesLast(startSalary(month, []))
+  const updated = closeExpenseRound(salary, events)
+  assert.equal(updated.round, 2)
+  assert.equal(monthlyTotals(updated).total, total)
+  const closed = [...events, { name: null, amount: total }]
+  assert.equal(expenseBatches(closed).pending.length, 0)
+  assert.equal(expenseBatches(closed).history.length, 3)
+  assert.equal(monthlyTotals(salaryForMonth(updated, '2027-01')).total, 0)
+  assert.equal(monthlyTotals(closeExpenseRound(updated, closed)).total, total)
+})
+
+test('Expenses stays last and cannot be bypassed, edited, deleted or paid early', () => {
+  const old = startSalary(month)
+  old.recipients.push({ id: 'x', name: 'Extra', usualAmount: null })
+  let state = withExpensesLast(old)
+  assert.equal(state.recipients.at(-1).id, 'expenses')
+  state = saveRecipient(state, { id: 'y', name: 'New', usualAmount: null })
+  assert.equal(state.recipients.at(-1).id, 'expenses')
+  assert.throws(() => removeRecipient(state, 'expenses'))
+  assert.throws(() => saveRecipient(state, { id: 'expenses', name: 'Changed', usualAmount: null }))
+  assert.throws(() => closeExpenseRound(state, []))
+  for (const id of ['owner-1', 'owner-2', 'pot', 'x', 'y']) state = recordPayment(state, id, 100)
+  assert.equal(currentRound(state).next.id, 'expenses')
+  assert.throws(() => recordPayment(state, 'expenses', 500))
+  const updated = closeExpenseRound(state, [{ name: 'Fuel', amount: 200 }])
+  assert.equal(currentRound(updated).next.id, 'owner-1')
+  assert.equal(monthlyTotals(updated).total, 700)
+  assert.throws(() => closeExpenseRound(updated, []))
 })

@@ -202,6 +202,74 @@ button.salary-card-body {
   margin: -15px 0 16px;
 }
 
+.expense-view {
+  align-self: flex-start;
+  margin: -16px 0 12px;
+  padding: 3px 0;
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.expense-view:hover { text-decoration: underline; }
+.expense-card .salary-hint { margin-top: 10px; }
+.expense-card .salary-status {
+  background: var(--wash);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.salary-dialog.expense-dialog { width: min(460px, calc(100% - 24px)); }
+.expense-pending {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--input);
+}
+.expense-pending > div,
+.expense-items li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--text-strong);
+}
+.expense-pending > div {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 600;
+}
+.expense-pending > div strong { font-size: 18px; }
+.expense-items, .expense-history {
+  margin: 0;
+  padding: 0;
+  max-height: 27dvh;
+  overflow-y: auto;
+}
+.expense-items li + li,
+.expense-history details { border-top: 1px solid var(--line); }
+.expense-dialog small {
+  color: var(--text);
+  display: block;
+  font-size: 12px;
+}
+.expense-empty { padding: 12px 14px; font-size: 14px; }
+.expense-history h3 { font-size: 15px; margin-bottom: 8px; }
+.expense-history .expense-items { max-height: none; }
+.expense-history { max-height: 40dvh; }
+.expense-history summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .salary-card.is-full {
   background: color-mix(in srgb, var(--input) 88%, var(--text));
   box-shadow: none;
@@ -453,6 +521,7 @@ button.salary-card-body {
   .salary-recipient { font-size: 15px; }
   .salary-amount { font-size: 22px; margin-bottom: 12px; }
   .salary-limit { font-size: 12px; margin: -9px 0 10px; }
+  .expense-view { font-size: 12px; margin: -11px 0 8px; }
   .salary-pay, .salary-status { gap: 6px; font-size: 12px; padding: 6px 3px; }
   .salary-row { padding: 13px 12px; gap: 6px; grid-template-columns: 1fr auto minmax(60px, 25%); }
   .salary-name { gap: 6px; font-size: 14px; }

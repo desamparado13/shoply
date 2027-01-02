@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  ArrowRight, CalendarDays, Check, CircleCheck, Clock3, HardDrive, LoaderCircle,
+  ArrowRight, CalendarDays, Check, CircleCheck, Clock3, HardDrive, LoaderCircle, LockKeyhole,
   Moon, Pencil, PiggyBank, Plus, ReceiptText, RotateCcw, Sun, Trash2, UserRound, X,
 } from 'lucide-react'
 import {
-  currentRound, parseAmount, recordPayment, removeRecipient, salaryForMonth,
-  salaryMonth, saveRecipient, startSalary, type Recipient, type Salary,
+  currentRound, expenseBatches, expenseRecipient, parseAmount, recordPayment, removeRecipient, salaryForMonth,
+  salaryMonth, saveRecipient, startSalary, withExpensesLast, type ExpenseEvent, type Recipient, type Salary,
 } from './lib/salary'
-import { loadSalary, SalaryConflict, saveSalary, type SalaryRecord } from './lib/salaryStore'
+import { loadSalary, SalaryConflict, saveExpense, saveSalary, type ExpenseAction, type SalaryRecord } from './lib/salaryStore'
 import './SalaryView.css'
 
 type Action =
   | { type: 'add' | 'reset' }
   | { type: 'pay' | 'edit' | 'delete'; recipient: Recipient }
+
+type ExpenseMode = 'view' | 'addExpense' | 'settle'
 
 type SalaryProps = {
   userId?: string
@@ -34,7 +36,7 @@ function monthLabel(month: string) {
 export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps) {
   const [record, setRecord] = useState<SalaryRecord | null>(null)
   const [month, setMonth] = useState(() => salaryMonth())
-  const [action, setAction] = useState<Action | null>(null)
+  const [action, setAction] = useState<Action | ExpenseMode | null>(null)
   const [notice, setNotice] = useState('')
   const [loadError, setLoadError] = useState('')
   const [reload, setReload] = useState(0)
@@ -68,20 +70,20 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
 
   useEffect(() => {
     if (!receipt) return
-    const next = queue.current?.querySelector<HTMLButtonElement>('button.salary-card-body')
+    const next = queue.current?.querySelector<HTMLButtonElement>('.is-next button.salary-card-body, .is-next button.salary-pay')
     next?.focus({ preventScroll: true })
     next?.scrollIntoView({ block: 'nearest' })
     const timer = window.setTimeout(() => setReceipt(''), 3200)
     return () => window.clearTimeout(timer)
   }, [receipt])
 
-  function openAction(next: Action) {
+  function openAction(next: Action | ExpenseMode) {
     setNotice('')
     setReceipt('')
     setAction(next)
   }
 
-  async function save(state: Salary, message?: string) {
+  async function save(state: Salary, message?: string, expense?: ExpenseAction) {
     if (!record) return
     if (state.month !== salaryMonth()) {
       setMonth(salaryMonth())
@@ -90,7 +92,18 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
       return
     }
     try {
-      setRecord(await saveSalary(userId, record, state))
+      const updated = expense
+        ? await saveExpense(record, state, expense)
+        : await saveSalary(userId, record, state)
+      setRecord(updated)
+      if (expense && 'name' in expense) {
+        setAction('view')
+        return
+      }
+      if (expense) {
+        const { next } = currentRound(updated.state)
+        message = `Expenses paid. ${next?.name ?? 'Expenses'} is next.`
+      }
       setReceipt(message ?? '')
     } catch (error) {
       if (!(error instanceof SalaryConflict)) throw error
@@ -113,9 +126,11 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
   }
   if (!record) return <p role="status">Loading Salary…</p>
 
-  const salary = salaryForMonth(record.state, month)
+  const salary = withExpensesLast(salaryForMonth(record.state, month))
   const { recipients, round } = salary
   const { paid, next, remaining, eligibleCount, rows, total } = currentRound(salary)
+  const expenses = expenseBatches(record.events ?? [])
+  const expenseTurn = next?.id === expenseRecipient.id
 
   return (
     <div className="salary-page">
@@ -149,6 +164,42 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
           {recipients.map((recipient, index) => {
             const { id, name, usualAmount, monthlyMax } = recipient
             const active = next?.id === id
+            if (id === expenseRecipient.id) {
+              return (
+                <li key={id} className={`salary-card expense-card${active ? ' is-next' : ''}`} aria-current={active ? 'step' : undefined}>
+                  <div className="salary-card-body">
+                    <span className="salary-step"><ReceiptText size={17} /></span>
+                    <span className="salary-recipient">Expenses</span>
+                    {record.events ? (
+                      <>
+                        <span className="salary-amount">{money(expenses.total)}</span>
+                        <button type="button" className="expense-view" onClick={() => openAction('view')}>
+                          {expenses.pending.length} pending · View list
+                        </button>
+                        {active ? (
+                          <button className="salary-pay" type="button" onClick={() => openAction('settle')}>
+                            <LockKeyhole size={15} /> Paid
+                          </button>
+                        ) : (
+                          <button className="salary-status" type="button" onClick={() => openAction('addExpense')}>
+                            <Plus size={16} /> Add expense
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <p className="salary-hint">
+                        {userId ? 'Expenses need the Supabase expenses migration.' : 'Sign in to add, view and pay expenses.'}
+                      </p>
+                    )}
+                  </div>
+                  {record.events && active && (
+                    <button className="salary-icon" type="button" aria-label="Add expense" title="Add expense" onClick={() => openAction('addExpense')}>
+                      <Plus size={19} />
+                    </button>
+                  )}
+                </li>
+              )
+            }
             const amount = paid.get(id)
             const available = remaining.get(id)
             const full = available === 0
@@ -195,7 +246,6 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
             )
           })}
         </ol>
-        {!recipients.length && <p className="salary-empty">Add a recipient to start the first payment round.</p>}
       </section>
 
       <section aria-labelledby="totals-heading">
@@ -229,7 +279,18 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
           </p>
         )}
       </section>
-      {action && (
+      {typeof action === 'string' && (
+        <ExpenseDialog
+          key={action}
+          mode={action}
+          expenses={expenses}
+          canSettle={expenseTurn}
+          onClose={() => setAction(null)}
+          onOpen={openAction}
+          onSave={(expense) => save(salary, undefined, expense)}
+        />
+      )}
+      {action && typeof action !== 'string' && (
         <SalaryDialog
           key={action.type}
           action={action}
@@ -242,6 +303,146 @@ export default function SalaryView({ userId, theme, onToggleTheme }: SalaryProps
       )}
       {receipt && <div className="salary-receipt" role="status"><CircleCheck size={20} /> {receipt}</div>}
     </div>
+  )
+}
+
+const expenseDate = new Intl.DateTimeFormat('en-PH', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+})
+
+function ExpenseItems({ entries }: { entries: ExpenseEvent[] }) {
+  if (!entries.length) return <p className="expense-empty">No expenses in this round.</p>
+  return (
+    <ul className="expense-items">
+      {entries.map((entry, index) => (
+        <li key={index}>
+          <span>{entry.name}<small>{expenseDate.format(new Date(entry.createdAt))}</small></span>
+          <strong>{money(entry.amount)}</strong>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ExpenseDialog({ mode, expenses, canSettle, onClose, onOpen, onSave }: {
+  mode: ExpenseMode
+  expenses: ReturnType<typeof expenseBatches>
+  canSettle: boolean
+  onClose: () => void
+  onOpen: (mode: ExpenseMode) => void
+  onSave: (action: ExpenseAction) => Promise<void>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const { total, pending, history } = expenses
+  const adding = mode === 'addExpense'
+  const settling = mode === 'settle'
+
+  useEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    element.querySelector('input')?.focus()
+    return () => element.close()
+  }, [])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving || mode === 'view') return
+    const form = event.currentTarget
+    const data = new FormData(form)
+    setError('')
+    setSaving(true)
+    try {
+      if (adding) {
+        const name = String(data.get('name') ?? '').trim()
+        const amount = parseAmount(String(data.get('amount') ?? ''))
+        if (!name || !amount) throw new Error('Enter an expense name and a positive amount.')
+        await onSave({ name, amount })
+      } else {
+        const passcode = String(data.get('passcode') ?? '')
+        if (!canSettle || !/^\d{4}$/.test(passcode)) throw new Error('Enter the four-digit passcode.')
+        await onSave({ passcode })
+      }
+    } catch (error) {
+      if (settling) form.reset()
+      setError(error instanceof Error ? error.message : 'Couldn’t save this change. Please try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <dialog ref={dialog} className="salary-dialog expense-dialog" aria-labelledby="expense-title"
+      onCancel={(event) => { event.preventDefault(); if (!saving) onClose() }}>
+      <form onSubmit={submit}>
+        <div className="salary-heading">
+          <h2 id="expense-title">{adding ? 'Add expense' : settling ? 'Mark expenses paid?' : 'Expenses'}</h2>
+          <button className="salary-icon" type="button" aria-label="Close" onClick={onClose} disabled={saving}><X size={19} /></button>
+        </div>
+        {adding ? (
+          <>
+            <label>Expense name<input name="name" maxLength={120} required placeholder="e.g. Delivery fee" /></label>
+            <label>Amount
+              <span className="salary-input">
+                <span aria-hidden="true">₱</span>
+                <input name="amount" inputMode="decimal" required placeholder="0.00" autoComplete="off" />
+              </span>
+            </label>
+            <p className="salary-hint">Once saved, an expense can’t be edited or removed.</p>
+          </>
+        ) : (
+          <>
+            <div className="expense-pending">
+              <div><span>Pending expenses</span><strong>{money(total)}</strong></div>
+              <ExpenseItems entries={pending} />
+            </div>
+            {settling ? (
+              <>
+                <p>Confirm to close this list and start the next round. You can still view all entries in history.</p>
+                <label>Passcode
+                  <input name="passcode" type="password" inputMode="numeric" autoComplete="off"
+                    pattern="[0-9]{4}" maxLength={4} placeholder="4 digits" required />
+                </label>
+              </>
+            ) : (
+              <div className="expense-history">
+                <h3>Paid history</h3>
+                {!history.length && <p className="expense-empty">No paid rounds yet.</p>}
+                {history.map(({ receipt, entries }) => (
+                  <details key={receipt.createdAt}>
+                    <summary>
+                      {monthLabel(receipt.month)} · Round {receipt.round} · {money(receipt.amount)}
+                    </summary>
+                    <small>Paid {expenseDate.format(new Date(receipt.createdAt))}</small>
+                    <ExpenseItems entries={entries} />
+                  </details>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        {error && <p role="alert" className="danger">{error}</p>}
+        <div className="salary-actions">
+          {mode === 'view' ? (
+            <>
+              <button type="button" className={canSettle ? 'ghost-button' : 'primary-button'} onClick={() => onOpen('addExpense')}>
+                <Plus size={16} /> Add expense
+              </button>
+              {canSettle && <button type="button" className="primary-button" onClick={() => onOpen('settle')}><LockKeyhole size={15} /> Paid</button>}
+            </>
+          ) : (
+            <>
+              <button className="ghost-button" type="button" disabled={saving} onClick={onClose}>Cancel</button>
+              <button className="primary-button" type="submit" disabled={saving}>
+                {saving && <LoaderCircle className="spin-icon" size={16} />}
+                {adding ? 'Save expense' : 'Confirm paid'}
+              </button>
+            </>
+          )}
+        </div>
+      </form>
+    </dialog>
   )
 }
 
@@ -381,7 +582,7 @@ function SalaryDialog({ action, salary, available, onClose, onDelete, onSave }: 
           <p>This removes {recipient?.name} from the rotation. Payments already made will stay in this month’s totals.</p>
         )}
         {action.type === 'reset' && (
-          <p>This clears all payments for {monthLabel(salary.month)} and restarts round 1. Names, usual amounts and monthly limits will stay.</p>
+          <p>This clears payment totals for {monthLabel(salary.month)} and restarts round 1. Recipients, limits, unpaid expenses and expense history will stay.</p>
         )}
         {error && <p className="danger" role="alert">{error}</p>}
         <div className="salary-actions">
